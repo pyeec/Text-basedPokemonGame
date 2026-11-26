@@ -152,6 +152,7 @@ public class GameEngine {
             System.out.println("Your team is ready to face the wild Pokemon!");
         } else {
             System.out.println("Battle cancelled - need exactly 2 Pokemon!");
+            return;
         }
         
         //In Battle Score
@@ -209,25 +210,51 @@ public class GameEngine {
     }
     
     //Battle system 
-    private int simulateBattle(List<Pokemon> playerTeam, List<Pokemon> wildOpponents) {
+    private int simulateBattle(List<Pokemon> playerTeam,
+                            List<Pokemon> wildOpponents) {
         int turns = 0;
+        int caughtCount = 0;
         Random rand = new Random();
 
         for (Pokemon wild : wildOpponents) {
-            int currentHp = wild.getHp();
-            while (currentHp > 0) {
+
+            while (!wild.isDefeated()) {
                 turns++;
-                Pokemon attacker = playerTeam.get(turns % 2);
-                int damage = rand.nextInt(20) + 10;
-                currentHp -= damage;
-                System.out.printf("Turn %d: %s dealt %d damage to %s. Remaining HP: %d\n",
-                        turns, attacker.getName(), damage, wild.getName(), Math.max(0, currentHp));
+
+                // Alternate between the player's Pokemon
+                Pokemon attacker = playerTeam.get((turns - 1) % 2);
+
+                // Calculate damage based on attack power and type
+                int damage = calculateDamage(attacker, wild, rand);
+
+                // Update the wild Pokemon's actual HP
+                wild.setHp(wild.getHp() - damage);
+
+                System.out.printf(
+                    "Turn %d: %s dealt %d damage to %s. Remaining HP: %d\n",
+                    turns, attacker.getName(), damage,
+                    wild.getName(), wild.getHp()
+                );
             }
+
             System.out.println(wild.getName() + " has fainted!");
 
-            attemptCatchDefeatedPokemon(wild); // Calls your existing method
+            // Attempt to capture defeated Pokemon
+            if (attemptCatchDefeatedPokemon(wild)) {
+                caughtCount++;
+            }
         }
-        System.out.println("\nCongratulations! You won the battle! ");
+
+        // Display battle and capture results
+        if (caughtCount == wildOpponents.size()) {
+            System.out.println("\nCongratulations! You caught all wild Pokemon!");
+        } else if (caughtCount > 0) {
+            System.out.println("\nCongratulations! You caught "
+                            + caughtCount + " Pokemon!");
+        } else {
+            System.out.println("\nBattle completed, but all wild Pokemon escaped!");
+        }
+
         return turns;
     }
     
@@ -253,7 +280,7 @@ public class GameEngine {
     }
 
     // Attempt to catch a defeated Pokemon using a Poke Ball
-    private void attemptCatchDefeatedPokemon(Pokemon wildPokemon) {
+    private boolean attemptCatchDefeatedPokemon(Pokemon wildPokemon) {
         System.out.println("\nCatch Time! A wild Pokémon is defeated.");
         System.out.println("Select a Poke Ball:");
 
@@ -275,25 +302,55 @@ public class GameEngine {
             System.out.print("Enter choice (1-" + pokeballs.size() + "): ");
             if (scanner.hasNextInt()) {
                 choice = scanner.nextInt();
+                scanner.nextLine(); // Consume newline
             } else {
-                scanner.next(); // discard invalid input
+                scanner.nextLine(); // discard invalid input
             }
         }
 
         // Get selected Poke Ball object
         Pokeball selectedBall = pokeballs.get(choice - 1);
         boolean caught;
+        double baseChance;
 
-        if (selectedBall.getName().equalsIgnoreCase("Master Ball")) {
-            caught = true;
-        } else {
-            double hpRatio = (double)(wildPokemon.getMaxHp() - wildPokemon.getHp()) / wildPokemon.getMaxHp();
-            double baseChance = 0.3 + (hpRatio * 0.5);
-            double finalChance = Math.min(1.0, baseChance * selectedBall.getMultiplier());
-            caught = Math.random() <= finalChance;
+        // Determine base capture probability based on rarity
+        switch (wildPokemon.getRarity()) {
+            case "Common":
+                baseChance = 0.50;
+                break;
+
+            case "Uncommon":
+                baseChance = 0.30;
+                break;
+
+            case "Rare":
+                baseChance = 0.15;
+                break;
+
+            default:
+                baseChance = 0.30;
+                break;
         }
 
+        // Calculate final capture probability
+        double finalChance;
+
+        if (selectedBall.getName().equalsIgnoreCase("Master Ball")) {
+            finalChance = 1.0;
+        } else {
+            finalChance = Math.min(1.0,
+                baseChance * selectedBall.getMultiplier());
+        }
+
+        // Display capture probability
+        System.out.printf("Capture probability: %.1f%%\n",
+            finalChance * 100);
+
+        // Determine whether capture is successful
+        caught = random.nextDouble() < finalChance;
+
         if (caught) {
+            wildPokemon.setHp(wildPokemon.getMaxHp());
             System.out.println("\nYou caught " + wildPokemon.getName() + " using a " + selectedBall.getName() + "!\n");
             	
          //Prompt to store in a disk
@@ -330,7 +387,6 @@ public class GameEngine {
                 player.addGaOleDisk(newDisk); // Ensure `Player` class has `addDisk(GaOleDisk)` method
                 System.out.println("\nStored in disk!\n");
             } else {
-                player.addPokemon(wildPokemon);
                 System.out.println(wildPokemon.getName() + " added to your party.\n");
             }
             player.addPokemon(wildPokemon);
@@ -339,6 +395,7 @@ public class GameEngine {
         }
         System.out.println("\nPress Enter to continue...");
         scanner.nextLine();
+        return caught;
     }
     
  // Menu Control

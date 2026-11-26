@@ -33,7 +33,7 @@ public class Pokemon {
     public int getLevel() { return level; }
     public String getRarity() { return rarity; }
     
-    public void setHp(int hp) { this.hp = hp; }
+    public void setHp(int hp) { this.hp = Math.max(0, Math.min(hp, maxHp)); }
     
     @Override
     public String toString() {
